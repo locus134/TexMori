@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { tinifyFormats } from "../../../../packages/core/src/tinify-formats";
 import type { TinifyOptions } from "../../../../packages/core/src/tinify";
 import type { TinifyKeyStatus } from "../api";
+import { useTranslation } from "../i18n";
 const api = window.texmori;
 export function TinifySettings({
   value,
@@ -14,6 +15,7 @@ export function TinifySettings({
   running: boolean;
   onError: (e: unknown) => void;
 }) {
+  const { t } = useTranslation();
   const [keys, setKeys] = useState<TinifyKeyStatus[]>([]),
     [draft, setDraft] = useState(""),
     [busy, setBusy] = useState(false),
@@ -63,19 +65,19 @@ export function TinifySettings({
       <section className="tinify-settings">
         <h3>TinyPNG API Key</h3>
         <p className="tinify-note">
-          {keys.length} 个 Key · 最多并行 {keys.length} 个任务
+          {t("{count} API keys · up to {parallel} parallel tasks", { count: keys.length, parallel: keys.length })}
         </p>
         <p className="tinify-note">
-          每个 Key 同时处理一个文件；同一账户的 Key 共享额度。
+          {t("每个 Key 同时处理一个文件；同一账户的 Key 共享额度。")}
         </p>
         {storageError && (
           <p role="alert" className="failed">
-            {storageError}
+            {t(storageError)}
           </p>
         )}
         {storageNotice && keys.length === 0 && (
           <p role="alert" className="warning">
-            {storageNotice}
+            {t(storageNotice)}
           </p>
         )}
         <ul className="tinify-key-list">
@@ -86,26 +88,26 @@ export function TinifySettings({
                   Key {i + 1} · {key.masked}
                 </strong>
                 <small>
-                  {key.error ??
+                  {key.error ? t(key.error) :
                     (key.count === undefined
-                      ? "使用后更新用量"
-                      : `本月已使用 ${key.count} 次（UTC）`)}
+                      ? t("使用后更新用量")
+                      : t("本月已使用 {count} 次（UTC）", { count: key.count }))}
                 </small>
               </div>
               <button
-                aria-label={`删除 API Key ${i + 1}`}
+                aria-label={t("删除 API Key {index}", { index: i + 1 })}
                 disabled={running || busy}
                 onClick={() => void remove(key.id)}
               >
-                删除
+                {t("删除")}
               </button>
             </li>
           ))}
         </ul>
         <label>
-          新的 API Key
+          {t("新的 API Key")}
           <input
-            aria-label="新的 TinyPNG API Key"
+            aria-label={t("新的 TinyPNG API Key")}
             type="password"
             value={draft}
             maxLength={256}
@@ -124,19 +126,19 @@ export function TinifySettings({
           }
           onClick={() => void add()}
         >
-          {busy ? "保存中…" : "添加 API Key"}
+          {busy ? t("保存中…") : t("添加 API Key")}
         </button>
-        <small>明文保存在本机应用数据目录，仅当前用户可读写；界面仅显示末四位。</small>
+        <small>{t("明文保存在本机应用数据目录，仅当前用户可读写；界面仅显示末四位。")}</small>
       </section>
       <section className="tinify-settings">
-        <h3>云端压缩参数</h3>
+        <h3>{t("云端压缩参数")}</h3>
         <p className="tinify-note">
-          图片将上传至 TinyPNG。压缩质量由服务自动优化，无质量等级参数。
+          {t("图片将上传至 TinyPNG。压缩质量由服务自动优化，无质量等级参数。")}
         </p>
         <label>
-          输出格式策略
+          {t("输出格式策略")}
           <select
-            aria-label="输出格式策略"
+            aria-label={t("输出格式策略")}
             value={convert ? "convert" : "keep"}
             onChange={(e) => {
               const next = e.target.value === "convert";
@@ -144,13 +146,13 @@ export function TinifySettings({
               change({ formats: next ? ["png"] : [], background: undefined });
             }}
           >
-            <option value="keep">保持原格式（HEIC 输出 JPEG）</option>
-            <option value="convert">指定格式 / 自动选择最小格式</option>
+            <option value="keep">{t("保持原格式（HEIC 输出 JPEG）")}</option>
+            <option value="convert">{t("指定格式 / 自动选择最小格式")}</option>
           </select>
         </label>
         {convert && (
           <fieldset className="tinify-formats">
-            <legend>输出格式（多选时返回最小者）</legend>
+            <legend>{t("输出格式（多选时返回最小者）")}</legend>
             {tinifyFormats.map((format) => (
               <label key={format} className="check">
                 <input
@@ -176,9 +178,9 @@ export function TinifySettings({
         )}
         {value.formats.includes("jpeg") && (
           <label>
-            透明背景填充
+            {t("透明背景填充")}
             <input
-              aria-label="透明背景填充"
+            aria-label={t("透明背景填充")}
               type="color"
               value={value.background ?? "#ffffff"}
               onChange={(e) => change({ background: e.target.value })}
@@ -186,9 +188,9 @@ export function TinifySettings({
           </label>
         )}
         <label>
-          尺寸处理
+          {t("尺寸处理")}
           <select
-            aria-label="TinyPNG 尺寸处理"
+            aria-label={t("尺寸处理 TinyPNG")}
             value={value.resize?.method ?? "keep"}
             onChange={(e) => {
               const method = e.target.value as
@@ -203,18 +205,18 @@ export function TinifySettings({
               });
             }}
           >
-            <option value="keep">保持原尺寸</option>
-            <option value="scale">等比缩放 · 指定宽或高</option>
-            <option value="fit">适应范围 · 保持比例</option>
-            <option value="cover">智能裁剪 · 填满范围</option>
-            <option value="thumb">智能缩略图 · 主体优先</option>
+            <option value="keep">{t("保持原尺寸")}</option>
+            <option value="scale">{t("等比缩放 · 指定宽或高")}</option>
+            <option value="fit">{t("适应范围 · 保持比例")}</option>
+            <option value="cover">{t("智能裁剪 · 填满范围")}</option>
+            <option value="thumb">{t("智能缩略图 · 主体优先")}</option>
           </select>
         </label>
         {value.resize?.method === "scale" && (
           <label>
-            缩放依据
+            {t("缩放依据")}
             <select
-              aria-label="缩放依据"
+              aria-label={t("缩放依据")}
               value={value.resize.width !== undefined ? "width" : "height"}
               onChange={(e) =>
                 change({
@@ -226,8 +228,8 @@ export function TinifySettings({
                 })
               }
             >
-              <option value="width">宽度</option>
-              <option value="height">高度</option>
+              <option value="width">{t("宽度")}</option>
+              <option value="height">{t("高度")}</option>
             </select>
           </label>
         )}
@@ -241,9 +243,9 @@ export function TinifySettings({
               )
               .map((axis) => (
                 <label key={axis}>
-                  {axis === "width" ? "目标宽度" : "目标高度"}
+                  {axis === "width" ? t("目标宽度") : t("目标高度")}
                   <input
-                    aria-label={axis === "width" ? "目标宽度" : "目标高度"}
+                    aria-label={axis === "width" ? t("目标宽度") : t("目标高度")}
                     type="number"
                     min={1}
                     max={150000}
@@ -264,10 +266,10 @@ export function TinifySettings({
           </div>
         )}
         {value.resize && (
-          <small>不会放大图片。服务端根据原始尺寸决定最终尺寸。</small>
+          <small>{t("不会放大图片。服务端根据原始尺寸决定最终尺寸。")}</small>
         )}
         <fieldset className="tinify-formats">
-          <legend>保留元数据（默认移除）</legend>
+          <legend>{t("保留元数据（默认移除）")}</legend>
           {(["copyright", "creation", "location"] as const).map((key, i) => (
             <label className="check" key={key}>
               <input
@@ -286,15 +288,14 @@ export function TinifySettings({
                   })
                 }
               />
-              {["版权", "创建时间", "GPS 位置（PNG 不支持）"][i]}
+              {t(["版权", "创建时间", "GPS 位置（PNG 不支持）"][i])}
             </label>
           ))}
         </fieldset>
         <small>
-          压缩通常计 1 次；调整尺寸或转换格式的派生请求额外计 1
-          次，保留元数据不额外计数。
+          {t("压缩通常计 1 次；调整尺寸或转换格式的派生请求额外计 1 次，保留元数据不额外计数。")}
         </small>
-        <small>输出名称添加 .tiny 后缀；多格式输出在完成后确定扩展名。</small>
+        <small>{t("输出名称添加 .tiny 后缀；多格式输出在完成后确定扩展名。")}</small>
       </section>
     </>
   );

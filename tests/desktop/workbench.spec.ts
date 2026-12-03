@@ -1,5 +1,6 @@
 import { test, expect, _electron as electron } from "@playwright/test";
 import path from "node:path";
+import sharp from "sharp";
 import {
   mkdtemp,
   readFile,
@@ -11,6 +12,7 @@ import {
 } from "node:fs/promises";
 import { runProcess } from "../../packages/engine/src/process-runner";
 import os from "node:os";
+import { firstWindowInChinese } from "./language";
 let preferenceBackup: { file: string; data: Buffer | undefined } | undefined;
 const launchApp = async () => {
   const application = await electron.launch(
@@ -42,13 +44,88 @@ test.afterEach(async () => {
     preferenceBackup = undefined;
   }
 });
+test("filters imported file types and overwrites ASTC from the selected source images", async () => {
+  const directory = await mkdtemp(
+    path.join(await realpath(os.tmpdir()), "texmori-file-types-"),
+  );
+  const png = path.join(directory, "icon.png");
+  const jpg = path.join(directory, "photo.JPG");
+  const astc = path.join(directory, "icon.astc");
+  const application = await launchApp();
+  try {
+    await copyFile(path.join(process.cwd(), "tests/fixtures/generated/rgba.png"), png);
+    const originalPng = await readFile(png);
+    const page = await firstWindowInChinese(application);
+    await application.evaluate(({ dialog }, input) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [input] });
+    }, directory);
+
+    const importDirectory = page.getByRole("button", { name: "导入目录" });
+    const start = page.getByRole("button", { name: "开始批处理" });
+    const confirm = page.getByRole("button", { name: "确认并开始" });
+    await importDirectory.click();
+    await page.getByLabel("编码格式").selectOption("astc_4x4");
+    await page.getByLabel("输出容器").selectOption("astc");
+    await start.click();
+    await confirm.click();
+    await expect(page.getByText("批处理完成", { exact: true })).toBeVisible();
+    const originalAstc = await readFile(astc);
+    expect(originalAstc[4]).toBe(4);
+
+    await sharp(png).removeAlpha().jpeg().toFile(jpg);
+    const originalJpg = await readFile(jpg);
+    await page.getByRole("button", { name: "清空", exact: true }).click();
+    await importDirectory.click();
+    const list = page.getByRole("listbox", { name: "资源列表" });
+    await expect(list.getByRole("option")).toHaveCount(3);
+    await list.getByRole("option", { name: /icon\.astc/ }).click();
+
+    const filter = page.getByRole("button", { name: /^文件类型/ });
+    await filter.click();
+    const astcType = page.getByRole("checkbox", { name: "ASTC", exact: true });
+    const jpgType = page.getByRole("checkbox", { name: "JPG", exact: true });
+    const pngType = page.getByRole("checkbox", { name: "PNG", exact: true });
+    await expect(astcType).toBeChecked();
+    await expect(jpgType).toBeChecked();
+    await expect(pngType).toBeChecked();
+    await astcType.uncheck();
+    await expect(list.getByRole("option")).toHaveCount(2);
+    await expect(page.getByRole("heading", { name: /^(icon\.png|photo\.JPG)$/ })).toBeVisible();
+    await jpgType.uncheck();
+    await pngType.uncheck();
+    await expect(list.getByRole("option")).toHaveCount(0);
+    await expect(start).toBeDisabled();
+    await jpgType.check();
+    await pngType.check();
+    await page.keyboard.press("Escape");
+    await expect(astcType).toBeHidden();
+
+    await page.getByLabel("编码格式").selectOption("astc_6x6");
+    await page.getByLabel("目标已存在").selectOption("overwrite");
+    await start.click();
+    const plan = page.getByRole("dialog").locator(".plan-row");
+    await expect(plan).toHaveCount(2);
+    await expect(plan.filter({ hasText: "icon.png" })).toContainText("目标已存在");
+    await expect(plan.filter({ hasText: "photo.JPG" })).toBeVisible();
+    await confirm.click();
+    await expect(page.getByText("2 / 2 files", { exact: true })).toBeVisible();
+    await expect(page.getByText("批处理完成", { exact: true })).toBeVisible();
+    expect((await readFile(astc))[4]).toBe(6);
+    expect((await readFile(path.join(directory, "photo.astc")))[4]).toBe(6);
+    expect(await readFile(png)).toEqual(originalPng);
+    expect(await readFile(jpg)).toEqual(originalJpg);
+  } finally {
+    await application.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 test("imports, previews actual ETC output, batches to a chosen folder and switches valid parameters", async () => {
   const output = await mkdtemp(
     path.join(await realpath(os.tmpdir()), "texmori-desktop-"),
   );
   const application = await launchApp();
   try {
-    const page = await application.firstWindow();
+    const page = await firstWindowInChinese(application);
     await expect(page.getByText("纹理工作台", { exact: true })).toBeVisible();
     await application.evaluate(
       async ({ dialog }, input) => {
@@ -138,7 +215,7 @@ test("remembers import/export folders separately across restart and edits output
   );
   let application = await launchApp();
   try {
-    let page = await application.firstWindow();
+    let page = await firstWindowInChinese(application);
     await expect(page.getByText("纹理工作台", { exact: true })).toBeVisible();
     await application.evaluate(
       ({ dialog }, file) => {
@@ -190,7 +267,7 @@ test("remembers import/export folders separately across restart and edits output
     ).toBe("PKM 20");
     await application.close();
     application = await launchApp();
-    page = await application.firstWindow();
+    page = await firstWindowInChinese(application);
     await expect(page.getByText("纹理工作台", { exact: true })).toBeVisible();
     await page.getByLabel("输出位置").selectOption("directory");
     await expect(
@@ -219,7 +296,7 @@ test("encrypts real PVRTC CCZ, imports it with a session key, decodes and rewrap
   );
   const application = await launchApp();
   try {
-    const page = await application.firstWindow();
+    const page = await firstWindowInChinese(application);
     await expect(page.getByText("纹理工作台", { exact: true })).toBeVisible();
     await application.evaluate(
       async ({ dialog }, input) => {
@@ -332,7 +409,7 @@ test("expands to POT with nine canvas anchors and exports the visible canvas dim
  const output=await mkdtemp(path.join(await realpath(os.tmpdir()),"texmori-pot-ui-"));
  const application=await launchApp();
  try{
-  const page=await application.firstWindow();
+  const page=await firstWindowInChinese(application);
   await application.evaluate(async({dialog},input)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[input]});},path.join(process.cwd(),"tests/fixtures/generated/odd.png"));
   await page.getByRole("button",{name:"导入图片"}).click();
   await expect(page.getByRole("heading",{name:"odd.png",exact:true})).toBeVisible();
@@ -358,7 +435,7 @@ test("expands to POT with nine canvas anchors and exports the visible canvas dim
 test("groups formats alphabetically with separators and previews ASTC", async () => {
   const application = await launchApp();
   try {
-    const page = await application.firstWindow();
+    const page = await firstWindowInChinese(application);
     const select = page.getByLabel("编码格式", {exact:true});
     await expect(select.locator("option")).toHaveCount(30);
     await expect(select.locator("hr")).toHaveCount(4);
@@ -382,7 +459,7 @@ test("groups formats alphabetically with separators and previews ASTC", async ()
 test("refreshes compatible containers and shows extensions and bpp", async () => {
  const app=await launchApp();
  try {
-  const page=await app.firstWindow(),codec=page.getByLabel("编码格式",{exact:true}),container=page.getByLabel("输出容器",{exact:true});
+  const page=await firstWindowInChinese(app),codec=page.getByLabel("编码格式",{exact:true}),container=page.getByLabel("输出容器",{exact:true});
   await codec.selectOption("astc_6x6");
   await expect(codec.locator("option:checked")).toHaveText("ASTC 6×6 RGBA (3.56bpp)");
   await expect(container.locator("option")).toHaveText(["PVR (.pvr)","PVR.CCZ (.pvr.ccz)","KTX (.ktx)","KTX2 (.ktx2)","ASTC (.astc)"]);
@@ -401,21 +478,18 @@ test("refreshes compatible containers and shows extensions and bpp", async () =>
  } finally {await app.close();}
 });
 
-test("defaults transparent RGB cleanup on and edits its alpha threshold", async()=>{
- const app=await launchApp();
- try {
-  const page=await app.firstWindow(),cleanup=page.getByRole("checkbox",{name:"清理透明像素 RGB",exact:true}),threshold=page.getByRole("spinbutton",{name:"Alpha 阈值",exact:true});
-  await expect(cleanup).toBeChecked();await expect(threshold).toHaveValue("0");
-  await threshold.fill("64");await expect(threshold).toHaveValue("64");
-  await cleanup.uncheck();await expect(threshold).toBeDisabled();
-  await cleanup.check();await expect(threshold).toHaveValue("64");
-  await page.getByLabel("编码格式",{exact:true}).selectOption("bc3");
-  await expect(cleanup).toBeChecked();await expect(threshold).toHaveValue("0");
-  await page.getByLabel("编码格式",{exact:true}).selectOption("etc2_rgba");
-  await expect(threshold).toHaveValue("64");
-  await app.evaluate(async({dialog},input)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[input]});},path.join(process.cwd(),"tests/fixtures/generated/rgba.png"));
-  await page.getByRole("button",{name:"导入图片"}).click();
-  await expect(page.getByText("预览已更新",{exact:true})).toBeVisible({timeout:30000});
-  await page.screenshot({path:"build/transparent-rgb-workbench.png"});
- }finally{await app.close();}
+test("retains alpha premultiplication and removes the transparent RGB controls", async () => {
+  const app = await launchApp();
+  try {
+    const page = await firstWindowInChinese(app);
+    const premultiply = page.getByRole("checkbox", { name: "预乘 alpha", exact: true });
+    await expect(premultiply).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "清理透明像素 RGB", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("spinbutton", { name: "Alpha 阈值", exact: true })).toHaveCount(0);
+    await expect(premultiply).not.toBeChecked();
+    await premultiply.check();
+    await expect(premultiply).toBeChecked();
+  } finally {
+    await app.close();
+  }
 });

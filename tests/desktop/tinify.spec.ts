@@ -2,6 +2,7 @@ import { test, expect, _electron as electron } from "@playwright/test";
 import { mkdtemp, rm, readFile, copyFile, writeFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { firstWindowInChinese } from "./language";
 const launchIsolated = (dir: string) => electron.launch({
   executablePath: process.env.TEXMORI_PACKAGED_PATH,
   args: process.env.TEXMORI_PACKAGED_PATH ? ["--user-data-dir=" + dir] : [".", "--user-data-dir=" + dir],
@@ -38,16 +39,16 @@ test("shows real Tinify options and batches through the key pool without automat
       },
       path.join(process.cwd(), "tests/fixtures/generated/rgba.png"),
     );
-    const page = await app.firstWindow();
+    const page = await firstWindowInChinese(app);
     await page.getByLabel("操作", { exact: true }).selectOption("tinify");
     await expect(
       page.getByText("TinyPNG 云端处理", { exact: true }).first(),
     ).toBeVisible();
-    await expect(page.getByLabel("TinyPNG 尺寸处理")).toBeVisible();
-    await page.getByLabel("TinyPNG 尺寸处理").selectOption("fit");
+    await expect(page.getByLabel("尺寸处理 TinyPNG")).toBeVisible();
+    await page.getByLabel("尺寸处理 TinyPNG").selectOption("fit");
     await expect(page.getByLabel("目标宽度")).toBeVisible();
     await expect(page.getByLabel("目标高度")).toBeVisible();
-    await page.getByLabel("TinyPNG 尺寸处理").selectOption("keep");
+    await page.getByLabel("尺寸处理 TinyPNG").selectOption("keep");
     await page.getByLabel("输出格式策略").selectOption("convert");
     await page.getByRole("checkbox", { name: "JPEG", exact: true }).check();
     await expect(page.getByLabel("透明背景填充")).toBeVisible();
@@ -72,7 +73,7 @@ test("shows real Tinify options and batches through the key pool without automat
       .getByRole("button", { name: "添加 API Key", exact: true })
       .click();
     await expect(
-      page.getByText("1 个 Key · 最多并行 1 个任务", { exact: true }),
+      page.getByText("1 API keys · up to 1 parallel tasks", { exact: true }),
     ).toBeVisible();
     await page.getByLabel("输出位置").selectOption("directory");
     await page
@@ -108,10 +109,7 @@ test("two unique keys process three files in parallel and publish the chosen for
   const fixture = path.join(process.cwd(), "tests/fixtures/generated/rgba.png");
   for (const name of ["a", "b", "c"])
     await copyFile(fixture, path.join(dir, name + ".png"));
-  const app = await electron.launch({
-    args: [".", "--user-data-dir=" + path.join(dir, "profile")],
-    cwd: process.cwd(),
-  });
+  const app = await launchIsolated(path.join(dir, "profile"));
   try {
     await app.evaluate(
       ({ dialog }, args) => {
@@ -156,7 +154,7 @@ test("two unique keys process three files in parallel and publish the chosen for
       },
       { directory: dir, fixture },
     );
-    const page = await app.firstWindow();
+    const page = await firstWindowInChinese(app);
     await page.getByLabel("操作", { exact: true }).selectOption("tinify");
     for (const key of [
       "test-parallel-key-1111",
@@ -170,7 +168,7 @@ test("two unique keys process three files in parallel and publish the chosen for
       await expect(page.getByLabel("新的 TinyPNG API Key")).toHaveValue("");
     }
     await expect(
-      page.getByText("2 个 Key · 最多并行 2 个任务", { exact: true }),
+      page.getByText("2 API keys · up to 2 parallel tasks", { exact: true }),
     ).toBeVisible();
     await page.getByLabel("输出格式策略").selectOption("convert");
     await page.getByRole("checkbox", { name: "WEBP", exact: true }).check();
@@ -204,7 +202,7 @@ test("keeps legacy encrypted records untouched and persists local keys across re
  await writeFile(path.join(dir,"tinify-keys.json"),legacy);
  let app=await launchIsolated(dir);
  try{
-  let page=await app.firstWindow();await page.getByLabel("操作",{exact:true}).selectOption("tinify");
+  let page=await firstWindowInChinese(app);await page.getByLabel("操作",{exact:true}).selectOption("tinify");
   await expect(page.getByText(/旧版 Key 使用系统加密保存/)).toBeVisible();
   await page.getByLabel("新的 TinyPNG API Key").fill("test-only-local-key");
   await page.getByRole("button",{name:"添加 API Key",exact:true}).click();
@@ -212,7 +210,7 @@ test("keeps legacy encrypted records untouched and persists local keys across re
   expect(await readFile(path.join(dir,"tinify-keys.json"),"utf8")).toBe(legacy);
   expect((await stat(path.join(dir,"tinify-keys-local.json"))).mode & 0o777).toBe(0o600);
   await app.close();app=await launchIsolated(dir);
-  page=await app.firstWindow();await page.getByLabel("操作",{exact:true}).selectOption("tinify");
+  page=await firstWindowInChinese(app);await page.getByLabel("操作",{exact:true}).selectOption("tinify");
   await expect(page.getByText("Key 1 · •••• -key",{exact:true})).toBeVisible();
   await expect(page.getByText(/旧版 Key 使用系统加密保存/)).toHaveCount(0);
  }finally{await app.close();await rm(dir,{recursive:true,force:true});}

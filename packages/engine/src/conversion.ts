@@ -236,18 +236,15 @@ export class ConversionService {
     const c = capability(request.codec!),
       dimensions = targetDimensions(ow, oh, c.id, request.sizeMode);
     let image = sharp(originalPath);
-    if (request.options.cleanTransparentRgb !== false || request.options.multiplyRgbByAlpha) {
+    if (request.options.multiplyRgbByAlpha) {
       const { data, info } = await image
         .ensureAlpha()
         .raw()
         .toBuffer({ resolveWithObject: true });
       for (let i = 0; i < data.length; i += 4) {
         const alpha = data[i + 3];
-        const clear = request.options.cleanTransparentRgb !== false && alpha <= (request.options.alphaThreshold ?? 0);
         for (let channel = 0; channel < 3; channel++) {
-          if (clear) data[i + channel] = 0;
-          else if (request.options.multiplyRgbByAlpha)
-            data[i + channel] = Math.round((data[i + channel] * alpha) / 255);
+          data[i + channel] = Math.round((data[i + channel] * alpha) / 255);
         }
       }
       image = sharp(data, {

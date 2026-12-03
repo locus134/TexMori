@@ -1,5 +1,7 @@
+import { useId } from "react";
 import type { Job } from "../../../../packages/core/src/index";
 import type { DesktopAsset } from "../api";
+import { useTranslation } from "../i18n";
 export const stateLabels: Record<string, string> = {
   pending: "待处理",
   running: "处理中",
@@ -10,22 +12,69 @@ export const stateLabels: Record<string, string> = {
 };
 export function AssetList({
   assets,
+  fileTypes,
+  excludedTypes,
+  filterDisabled,
+  onFileTypeChange,
   selected,
   onSelect,
   jobs,
 }: {
   assets: DesktopAsset[];
+  fileTypes: string[];
+  excludedTypes: string[];
+  filterDisabled: boolean;
+  onFileTypeChange: (type: string, included: boolean) => void;
   selected?: string;
   onSelect: (id: string) => void;
   jobs: Job[];
 }) {
+  const { t } = useTranslation();
+  const filterId = useId();
+  const includedCount = fileTypes.filter((type) => !excludedTypes.includes(type)).length;
   return (
     <aside className="asset-panel">
       <div className="panel-heading">
-        <h2>资源</h2>
-        <span className="numeric">{assets.length} 个</span>
+        <h2>{t("资源")}</h2>
+        <span className="numeric">{t("{count} items", { count: assets.length })}</span>
       </div>
-      <div className="asset-list" role="listbox" aria-label="资源列表">
+      {fileTypes.length > 0 && (
+        <div className="asset-type-filter">
+          <button
+            className="asset-type-filter-button"
+            popoverTarget={filterId}
+            disabled={filterDisabled}
+          >
+            <span>{t("文件类型")}</span>
+            <span className="asset-type-filter-count">
+              {includedCount === fileTypes.length
+                ? t("全部类型")
+                : `${includedCount} / ${fileTypes.length}`}
+              <span aria-hidden="true"> ▾</span>
+            </span>
+          </button>
+          <div
+            id={filterId}
+            className="asset-type-filter-options"
+            popover="auto"
+            role="group"
+            aria-label={t("文件类型")}
+          >
+            {fileTypes.map((type) => (
+              <label key={type}>
+                <input
+                  type="checkbox"
+                  checked={!excludedTypes.includes(type)}
+                  disabled={filterDisabled}
+                  onChange={(event) => onFileTypeChange(type, event.target.checked)}
+                />
+                {type || t("其他")}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="asset-list" role="listbox" aria-label={t("资源列表")}>
         {assets.map((a) => {
           const job = jobs.find((j) => j.assetId === a.id);
           return (
@@ -50,14 +99,14 @@ export function AssetList({
                   {a.width
                     ? `${a.width} × ${a.height}`
                     : a.container === "image" && a.localError
-                      ? "尺寸由服务端识别"
+                      ? t("尺寸由服务端识别")
                       : a.encrypted
-                        ? "加密纹理"
-                        : "无法读取"}{" "}
+                        ? t("加密纹理")
+                        : t("无法读取")}{" "}
                   ·{" "}
                   {a.codec ??
                     (a.container === "image"
-                      ? "图片"
+                      ? t("图片")
                       : a.container.toUpperCase())}
                 </span>
                 <small
@@ -66,15 +115,15 @@ export function AssetList({
                       ? "warning"
                       : (job?.state ?? (a.error ? "failed" : ""))
                   }
-                  title={job?.warning ?? job?.error ?? a.error}
+              title={t(job?.warning ?? job?.error ?? a.error ?? "")}
                 >
                   {job
-                    ? stateLabels[job.state] +
+                      ? t(stateLabels[job.state]) +
                       (job.outputBytes !== undefined && job.inputBytes
                         ? ` · ${((job.outputBytes / job.inputBytes) * 100).toFixed(1)}% · ${job.outputBytes.toLocaleString()} B`
                         : "") +
-                      (job.warning ? " · 备注未保存" : "")
-                    : (a.error ?? "待处理")}
+                      (job.warning ? t(" · 备注未保存") : "")
+                    : t(a.error ?? "待处理")}
                 </small>
               </div>
             </button>
@@ -82,7 +131,7 @@ export function AssetList({
         })}
       </div>
       <div className="asset-hint">
-        拖入文件或目录
+        {t("拖入文件或目录")}
         <br />
         PNG · JPEG · WebP · AVIF · JXL · HEIC · PKM · DDS · PVR
       </div>

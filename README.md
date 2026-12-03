@@ -1,30 +1,42 @@
 # TexMori
 
-面向游戏资源工作流的跨平台纹理压缩桌面工具，首期开发和验收 macOS。界面使用 React + 手写 CSS，以 etcpak 和 PVRTexTool 组成双内核。
+**纹理编码、预览与批处理桌面工具。**
 
-已实现首个可运行 macOS 桌面版本：真实纹理预览、16 种编码、PNG 解码、重新编码、PVR/CCZ 转换与批处理。正式发布验收尚未全部完成，见[验收记录](docs/validation/acceptance.md)。
+**A desktop app for texture encoding, preview, and batch processing.**
 
-## 使用
+[中文](#中文) · [English](#english) · [GitHub Releases](https://github.com/locus134/TexMori/releases)
 
-本机构建的应用位于 `release/mac-arm64/TexMori.app`；DMG 位于 `release/TexMori-0.1.5-macOS-arm64.dmg`。目标平台为 Apple Silicon、macOS 13 或更高版本。当前使用本地 ad-hoc 签名，未进行 Developer ID 签名或公证。
+## 中文
 
-导入图片或目录，选择操作、编码和输出位置，检查真实预览后开始批处理。预览的 100% 按设备像素比例显示。输入和输出加密密钥独立，默认仅在本次会话保存。
+TexMori 面向游戏资源工作流，提供本地纹理编码与 TinyPNG 云端压缩。当前公开发布包面向 Apple Silicon Mac，要求 macOS 13 或更高版本。下载最新版：[GitHub Releases](https://github.com/locus134/TexMori/releases)。
 
-## 开发
+### 功能
 
-### TinyPNG 云端压缩
+- **编码与解码：**支持 ASTC（14 种 2D 块尺寸）、PVRTC1/2、ETC1、ETC2/EAC，以及 BC1/3/4/5/7；可解码纹理为 PNG，也可在 PVR 与 CCZ 容器间转换。
+- **预览与比较：**预览实际编码结果，可并排或滑动比较原图；支持通道查看、缩放和平移。
+- **批处理：**导入文件、目录或拖放资源；查看任务进度、取消任务并重试失败项。输出可写回源目录或指定目录，目标重名时可跳过、覆盖或自动重命名。
+- **尺寸与编码选项：**支持保持尺寸、边缘补齐、扩展到 2 的幂或缩放，可设置画布锚点、色彩空间、Mipmap、抖动和 Alpha 预乘。
+- **容器与加密：**按编码提供 PKM、PVR、CCZ、KTX、KTX2、DDS 或原生 ASTC 容器。CCZ 支持密钥加密；输入解密密钥和输出加密密钥分别设置。
+- **TinyPNG：**支持 PNG、JPEG、WebP、AVIF、JXL 和 HEIC/HEIF 输入，可选择输出格式、调整尺寸、填充透明背景及保留元数据。图片仅在确认批处理后上传；压缩质量由 TinyPNG 自动决定。
+- **双语界面：**首次启动默认英文，可从窗口顶部切换 English / 中文；选择会保存在本机。
+- **Finder 纹理信息：**macOS 可安装 Spotlight 导入器，在 Finder“显示简介”中查看支持纹理的格式、通道、尺寸和 Mipmap 信息。
 
-在“操作”中选择“TinyPNG 压缩 / 格式转换”，添加一个或多个 API Key。Key 去重后每个 Key 同时处理一个文件，失效或额度耗尽的 Key 在本轮停用，其他 Key 继续工作。Key 明文保存在本机应用数据目录，文件仅当前用户可读写；同一 TinyPNG 账户的多个 Key 共享账户额度。
+### 使用与数据
 
-支持 PNG、JPEG、WebP、AVIF、JXL，以及 HEIC/HEIF 输入（默认输出 JPEG）。可保持原格式、指定输出格式或在多个候选格式中选择体积最小者，并设置尺寸调整、透明背景填充和保留元数据。压缩质量由 TinyPNG 自动决定。图片仅在确认批处理后上传，自动预览不会调用 API。调整尺寸或转换格式会额外消耗压缩计数，界面会提示。
+导入图片或目录，选择操作、编码和输出位置；检查真实预览后开始批处理。输入和输出加密密钥默认只在当前会话保存。
 
-输出文件名增加 `.tiny`，保留原图，沿用输出目录及重名策略。JXL、HEIC/HEIF 在本机无法预览时仍可上传处理，API 返回错误会显示为任务失败。输入文件沿用本工具 256 MiB 大小限制。
+TinyPNG API Key 保存在应用数据目录的 `tinify-keys-local.json`，以明文存储并设置为仅当前用户可读写；界面仅显示末四位。同一 TinyPNG 账户的多个 Key 共享账户额度。输入文件最大为 256 MiB。调整尺寸或转换格式可能额外消耗压缩计数，界面会提示。
 
-API 参数参考：[TinyPNG 官方文档](https://tinypng.com/developers/reference)。
+### 格式说明
 
-### 本机构建
+- PVR 与 CCZ 可用于各编码格式；ETC/EAC 还支持 PKM，BC 和 PVRTC1 支持 DDS，ASTC 支持 `.astc`。
+- KTX 支持普通 2D 压缩纹理；KTX2 支持除 ETC1 外的编码。当前不支持数组、立方体、3D 或超压缩 KTX2 输入。
+- `.astc` 保存单层纹理，不记录 sRGB / Linear 色彩空间。加载时需由使用方指定色彩空间。
+- PVRTC 编码依赖 PowerVR Tools，并遵循随应用分发的 Imagination Technologies 许可与署名要求。
 
-构建使用 Node.js 24（Electron 安装工具要求至少 22.12）。安装依赖后依次运行：
+### 从源码构建
+
+需要 Node.js 22.12 或更高版本（推荐 Node.js 24）、CMake、clang、pkg-config 和 libpng 开发文件。macOS 打包还需要 Xcode Command Line Tools。
 
 ```sh
 npm ci
@@ -37,51 +49,63 @@ npm run typecheck
 npm run dev
 ```
 
-`etcpak/` 需为 `config/engines.lock.json` 中记录的上游 commit，构建机需有 CMake、clang 和 libpng 开发文件。构建运行时可放在 `build/`，不属于安装后应用依赖。`npm run package:mac` 生成精简的 arm64 应用及 UDBZ 压缩 DMG，使用本地 ad-hoc 签名。镜像包含应用和 Applications 快捷入口。
+运行 `npm run package:mac` 可生成 macOS arm64 应用和 DMG。`etcpak/` 需匹配 `config/engines.lock.json` 记录的上游 commit。构建产物和打包文件写入 `build/` 与 `release/`。
 
-## 工程文档
+### 工程文档
 
-- [实施计划](docs/superpowers/plans/2026-11-17-texmori-implementation.md)：任务、接口、测试与发布关卡。
-- [产品与工程设计规格](docs/superpowers/specs/2026-11-17-texmori-design.md)：功能范围、格式能力、交互、架构、输出规则及验收要求。
-- [开发阶段与验收清单](docs/engineering-roadmap.md)：工程推进顺序、前置验证和交付证据。
+- [产品与工程设计规格](docs/superpowers/specs/2026-11-17-texmori-design.md)
+- [实施计划](docs/superpowers/plans/2026-11-17-texmori-implementation.md)
+- [开发阶段与验收清单](docs/engineering-roadmap.md)
+- [验收记录](docs/validation/acceptance.md)
 
-## 已确认的核心需求
+## English
 
-- 导入图片或目录，预览原图与实际压缩结果，批量编码、解码和转换。
-- 覆盖 etcpak 当前全部 10 种编码格式，随格式刷新有效参数。
-- 输出容器随编码刷新：所有编码支持 PVR、PVR.CCZ、KTX；除 ETC1 外支持 KTX2。ETC/EAC 还支持 PKM，BC 支持 DDS，ASTC 支持原生 `.astc`；PVRTC1 的 DDS 使用 PowerVR 扩展。
-- 容器名附带文件后缀，编码名附带 bpp；切换编码时保留兼容容器，切换容器时清理不适用参数。
-- `.astc` 只存单层纹理，不保存色彩空间；KTX/KTX2 当前支持普通 2D GPU 压缩纹理及 Mipmap，暂不支持数组、立方体及超压缩输入。
-- ASTC 支持全部 14 种 2D 块尺寸（4×4 至 12×12）、5 档质量、Mipmap 和解码预览；复用内置 PVRTexTool。
-- 编码格式按 ASTC、BC、EAC、ETC、PVRTC 分组排序，组间以分割线分隔。
-- PVR.CCZ 支持普通压缩和与 TexturePacker/Cocos 兼容的密钥加密。
-- 支持原目录输出及指定目录输出，兼顾未来 Windows/Linux。
+TexMori supports game-asset workflows with local texture encoding and TinyPNG cloud compression. The current public build targets Apple Silicon Macs and requires macOS 13 or later. Download the latest build from [GitHub Releases](https://github.com/locus134/TexMori/releases).
 
-`etcpak/` 为已有的上游内核源码目录。新增工程与适配层应放在其外部，确有必要的内核补丁单独记录。
+### Features
 
-## 0.1.1 更新
+- **Encoding and decoding:** ASTC (14 2D block sizes), PVRTC1/2, ETC1, ETC2/EAC, and BC1/3/4/5/7. Decode textures to PNG or rewrap between PVR and CCZ containers.
+- **Preview and comparison:** Preview actual encoded output and compare it with the source side by side or with a swipe divider. Inspect channels, zoom, and pan.
+- **Batch processing:** Import files or folders, or drag and drop assets. Track progress, cancel a batch, and retry failed items. Write outputs beside the source or to a chosen folder; skip, overwrite, or automatically rename existing targets.
+- **Sizing and encoding options:** Keep dimensions, pad edges, extend to powers of two, or resize. Configure the canvas anchor, color space, mipmaps, dithering, and alpha premultiplication.
+- **Containers and encryption:** Available containers depend on the codec and include PKM, PVR, CCZ, KTX, KTX2, DDS, and native ASTC. CCZ supports key-based encryption, with separate input and output keys.
+- **TinyPNG:** Accept PNG, JPEG, WebP, AVIF, JXL, and HEIC/HEIF. Choose output formats, resize, fill transparent backgrounds, and preserve metadata. Images are uploaded only after the batch is confirmed; TinyPNG chooses compression quality automatically.
+- **Bilingual interface:** The app starts in English. Use the language menu in the window header to switch between English and Chinese. The selection is saved locally.
+- **Finder texture details:** On macOS, the Spotlight importer can show supported texture format, channels, dimensions, and mipmap information in Finder’s Get Info panel.
 
-- 压缩前可选择 RGB 乘以 Alpha，默认关闭，预览与批处理一致，原文件保留。
-- 压缩输出附加可读的编码格式备注和扩展属性，不改动容器标准结构。
-- 分别保存上次导入和导出目录；导出路径在选择按钮上方，可直接编辑。
-- 精简运行依赖、调试映射、多余语言与非目标架构，应用约 306 → 274 MiB。
+### Usage and data
 
-## 0.1.2 更新
+Import images or folders, choose an operation, codec, and output location, then review the actual preview before starting a batch. Input and output encryption keys are kept for the current session by default.
 
-安装并启动一次后，在 Finder 中选中文件，按 ⌘I，展开“更多信息”，可查看纹理编码、RGB/RGBA 等通道、Alpha 通道、尺寸、容器、bpp 和 Mip 层数。已实际验证 ETC1 RGB、ETC2 RGB、ETC2 RGBA 三种 PKM。
+TinyPNG API keys are stored in plaintext in `tinify-keys-local.json` under the app data directory, with access limited to the current user; the UI shows only the last four characters. Keys belonging to the same TinyPNG account share its quota. Input files are limited to 256 MiB. Resizing or format conversion may use additional compression counts, which the UI indicates.
 
-应用在当前用户的 `~/Library/Spotlight/TexMoriTexture.mdimporter` 安装元数据导入器，升级或移动应用时更新注册；系统索引完成后显示信息。关闭 Spotlight 索引的目录不会显示这些字段。普通 PKM/PVR/DDS/CCZ 从文件头识别，已有纹理也适用；加密 CCZ 没有导出记录时无法读取编码。卸载集成可删除该 importer。
+### Format notes
 
-`npm run test:finder` 编译并测试原生解析器，需要 macOS Xcode Command Line Tools。
+- PVR and CCZ are available across codecs. ETC/EAC also support PKM; BC and PVRTC1 support DDS; ASTC supports `.astc`.
+- KTX supports standard 2D compressed textures. KTX2 supports all listed codecs except ETC1. Texture arrays, cubemaps, 3D textures, and supercompressed KTX2 input are not currently supported.
+- `.astc` stores a single texture layer and does not record sRGB / Linear color space. The loading application must specify the color space.
+- PVRTC encoding uses PowerVR Tools and follows the Imagination Technologies license and attribution requirements bundled with the app.
 
-## 0.1.3 更新
+### Build from source
 
-“尺寸处理”新增“透明扩展至 POT（2 的幂）”，保留原图像素，将画布宽高向上扩展为符合编码最小尺寸的 2 的幂，例如 300×500 → 512×512。九宫格选择原图对齐位置，默认居中；奇数余量多出的 1 像素放在右侧或下侧。新增区域透明，RGB 等不保留 Alpha 的编码会丢失透明度。预览、批处理和 PKM 逻辑尺寸使用完整扩展后的画布。
+Requires Node.js 22.12 or later (Node.js 24 recommended), CMake, clang, pkg-config, and libpng development files. macOS packaging also requires Xcode Command Line Tools.
 
-## 0.1.4 更新
+```sh
+npm ci
+node scripts/engines/build-etcpak.mjs
+node scripts/engines/probe-pvrtc.mjs
+node scripts/engines/prepare-bc7-verifier.mjs
+node scripts/engines/prepare-cocos-verifier.mjs
+npm test
+npm run typecheck
+npm run dev
+```
 
-TinyPNG API Key 改为明文保存到应用数据目录的 `tinify-keys-local.json`（macOS 默认 `~/Library/Application Support/texmori/`），不再调用钥匙串。文件权限为 0600；目录不是缓存，避免系统清理造成 Key 丢失。界面仅显示末四位。旧版加密文件保留且不自动解密，升级后需重新添加 Key。
+Run `npm run package:mac` to create the macOS arm64 app and DMG. `etcpak/` must match the upstream commit recorded in `config/engines.lock.json`. Build and package outputs are written to `build/` and `release/`.
 
-## 0.1.5 更新
+### Engineering docs
 
-预览棋盘格仅显示在图片实际边界内，图片外统一为深灰纯色。并排、滑动对比及缩放和平移均使用相同规则，透明边缘与图片外区域可明确区分。
+- [Product and engineering design](docs/superpowers/specs/2026-11-17-texmori-design.md)
+- [Implementation plan](docs/superpowers/plans/2026-11-17-texmori-implementation.md)
+- [Engineering roadmap and acceptance checklist](docs/engineering-roadmap.md)
+- [Acceptance record](docs/validation/acceptance.md)

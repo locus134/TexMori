@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PreviewResult } from "../../../../packages/core/src/index";
+import { useTranslation } from "../i18n";
 const channels = ["RGBA", "RGB", "R", "G", "B", "A"];
 export function PreviewCanvas({
   preview,
@@ -10,6 +11,7 @@ export function PreviewCanvas({
   stale: boolean;
   loading: boolean;
 }) {
+  const { t } = useTranslation();
   const [mode, setMode] = useState<"split" | "slide">("split"),
     [channel, setChannel] = useState("RGBA"),
     [zoom, setZoom] = useState<number | "fit">("fit"),
@@ -80,17 +82,17 @@ export function PreviewCanvas({
             aria-pressed={mode === "split"}
             onClick={() => setMode("split")}
           >
-            并排
+            {t("并排")}
           </button>
           <button
             aria-pressed={mode === "slide"}
             onClick={() => setMode("slide")}
           >
-            滑动对比
+            {t("滑动对比")}
           </button>
         </div>
         <select
-          aria-label="查看通道"
+          aria-label={t("查看通道")}
           value={channel}
           onChange={(e) => setChannel(e.target.value)}
         >
@@ -105,7 +107,7 @@ export function PreviewCanvas({
               setOffset({ x: 0, y: 0 });
             }}
           >
-            适应窗口
+            {t("适应窗口")}
           </button>
           <button
             onClick={() => {
@@ -152,7 +154,7 @@ export function PreviewCanvas({
         ref={area}
         className={"preview-area " + mode}
         tabIndex={0}
-        aria-label="纹理对比视口，可拖动平移，滚轮缩放"
+        aria-label={t("纹理对比视口，可拖动平移，滚轮缩放")}
         onWheel={(e) => {
           if (preview)
             setZoom(
@@ -221,19 +223,19 @@ export function PreviewCanvas({
               }
             >
               <span className="pane-label">
-                编码结果
+                {t("编码结果")}
                 <span className="numeric">
                   {preview.width} × {preview.height}
                 </span>
               </span>
-              {image(preview.result, "编码结果", preview.width, preview.height)}
+              {image(preview.result, t("编码结果"), preview.width, preview.height)}
             </div>
             {mode === "slide" && (
               <>
                 <div className="divider-line" style={{ left: `${divider}%` }} />
                 <input
                   className="comparison-slider"
-                  aria-label="对比分界线"
+                  aria-label={t("对比分界线")}
                   type="range"
                   min="0"
                   max="100"
@@ -246,21 +248,21 @@ export function PreviewCanvas({
             preview.height !== preview.originalHeight ? (
               <span className="dimension-warning">
                 {preview.originalOffset
-                  ? "画布尺寸已改变；原图按扩展位置对齐"
-                  : "画布尺寸已改变；图像分别以中心对齐"}
+                  ? t("画布尺寸已改变；原图按扩展位置对齐")
+                  : t("画布尺寸已改变；图像分别以中心对齐")}
               </span>
             ) : null}
           </>
         ) : (
           <div className="preview-placeholder">
             <span className="pixel-mark">▦</span>
-            <h2>检查每一个像素</h2>
-            <p>选择资源，查看真实编码结果与原图的差异</p>
+            <h2>{t("检查每一个像素")}</h2>
+            <p>{t("选择资源，查看真实编码结果与原图的差异")}</p>
           </div>
         )}
         {(stale || loading) && (
           <span className="preview-status">
-            {loading ? "正在生成真实预览…" : "预览已过期"}
+            {loading ? t("正在生成真实预览…") : t("预览已过期")}
           </span>
         )}
       </div>

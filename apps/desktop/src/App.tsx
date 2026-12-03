@@ -14,6 +14,7 @@ import type { DesktopAsset, PlanSummary } from "./api";
 import { AssetList } from "./components/AssetList";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { PreviewCanvas } from "./components/PreviewCanvas";
+import { useTranslation } from "./i18n";
 const api = window.texmori;
 function routePremultiply(request: ConversionRequest): ConversionRequest {
   if (request.operation !== "encode" || !request.codec) return request;
@@ -46,9 +47,15 @@ function bytes(n: number) {
       ? `${(n / 1024).toFixed(1)} KiB`
       : `${(n / 1048576).toFixed(2)} MiB`;
 }
+function assetFileType(asset: DesktopAsset) {
+  const extension = /\.([^.]+)$/.exec(asset.name)?.[1].toUpperCase() ?? "";
+  return extension === "JPEG" ? "JPG" : extension;
+}
 export function App() {
+  const { t, language, setLanguage } = useTranslation();
   const [assets, setAssets] = useState<DesktopAsset[]>([]),
-    [selected, setSelected] = useState<string>(),
+    [selectedId, setSelectedId] = useState<string>(),
+    [excludedTypes, setExcludedTypes] = useState<string[]>([]),
     [caps, setCaps] = useState<CodecCapability[]>([]),
     [request, setRequest] = useState(initial),
     [outputDraft, setOutputDraft] = useState("");
@@ -73,7 +80,18 @@ export function App() {
     outputRevision = useRef(0),
     saved = useRef(new Map<string, Partial<ConversionRequest>>()),
     review = useRef<HTMLDialogElement>(null);
-  const asset = assets.find((a) => a.id === selected);
+  const fileTypes = useMemo(
+    () => [...new Set(assets.map(assetFileType))].sort(),
+    [assets],
+  );
+  const visibleAssets = useMemo(
+    () => excludedTypes.length
+      ? assets.filter((a) => !excludedTypes.includes(assetFileType(a)))
+      : assets,
+    [assets, excludedTypes],
+  );
+  const asset = visibleAssets.find((a) => a.id === selectedId) ?? visibleAssets[0];
+  const selected = asset?.id;
   const effective = useMemo(
     () => ({
       ...request,
@@ -160,13 +178,20 @@ export function App() {
         ? await api.dropFiles(files)
         : await api.importFiles(directory);
       setAssets(next);
-      if (!selected || !next.some((a) => a.id === selected))
-        setSelected(next[0]?.id);
     } catch (e) {
       fail(e);
     } finally {
       setScanning(false);
     }
+  }
+  function changeFileType(type: string, included: boolean) {
+    if (!included && asset && assetFileType(asset) === type) {
+      setSelectedId(undefined);
+      setPreview(undefined);
+    }
+    setExcludedTypes((old) =>
+      included ? old.filter((value) => value !== type) : [...old, type],
+    );
   }
   function onCodec(id: string) {
     if (request.codec)
@@ -265,7 +290,7 @@ export function App() {
     try {
       if (request.output.mode === "directory") await commitOutputDirectory();
       const result = await api.plan(
-        assets.map((a) => a.id),
+        visibleAssets.map((a) => a.id),
         effective,
       );
       setPlan(result);
@@ -303,7 +328,9 @@ export function App() {
         all ? undefined : selected ? [selected] : [],
       );
       setAssets(next);
-      if (!next.some((a) => a.id === selected)) setSelected(next[0]?.id);
+      setSelectedId(undefined);
+      setPreview(undefined);
+      if (all) setExcludedTypes([]);
     } catch (e) {
       fail(e);
     }
@@ -345,34 +372,45 @@ export function App() {
         <div className="brand">
           <span className="brand-symbol">▦</span>
           <strong>TexMori</strong>
-          <span className="app-name">纹理工作台</span>
+          <span className="app-name">{t("纹理工作台")}</span>
         </div>
         <span className="engine-indicator">
           <i />
           {request.operation === "tinify"
-            ? "TinyPNG 云端处理"
-            : "双内核 · 本地处理"}
+            ? t("TinyPNG 云端处理")
+            : t("双内核 · 本地处理")}
         </span>
+        <label className="language-control">
+          <span className="sr-only">{t("语言")}</span>
+          <select
+            aria-label={t("语言")}
+            value={language}
+            onChange={(event) => setLanguage(event.target.value as "en" | "zh")}
+          >
+            <option value="en">English</option>
+            <option value="zh">中文</option>
+          </select>
+        </label>
       </header>
-      <nav className="main-toolbar" aria-label="资源操作">
+      <nav className="main-toolbar" aria-label={t("资源操作")}>
         <button onClick={() => importFiles()} disabled={scanning || running}>
-          ＋ 导入图片
+          {t("＋ 导入图片")}
         </button>
         <button
           onClick={() => importFiles(true)}
           disabled={scanning || running}
         >
-          导入目录
+          {t("导入目录")}
         </button>
         <span className="toolbar-separator" />
         <button onClick={() => remove()} disabled={!selected || running}>
-          移除
+          {t("移除")}
         </button>
         <button
           onClick={() => remove(true)}
           disabled={!assets.length || running}
         >
-          清空
+          {t("清空")}
         </button>
         <div className="toolbar-spacer" />
         <button
@@ -380,14 +418,14 @@ export function App() {
           aria-pressed={showList}
           onClick={() => setShowList(!showList)}
         >
-          资源
+          {t("资源")}
         </button>
         <button
           className="collapse-control"
           aria-pressed={showSettings}
           onClick={() => setShowSettings(!showSettings)}
         >
-          参数
+          {t("参数")}
         </button>
       </nav>
       <main
@@ -399,10 +437,14 @@ export function App() {
       >
         {showList && (
           <AssetList
-            assets={assets}
+            assets={visibleAssets}
+            fileTypes={fileTypes}
+            excludedTypes={excludedTypes}
+            filterDisabled={scanning || planning || running}
+            onFileTypeChange={changeFileType}
             selected={selected}
             onSelect={(id) => {
-              setSelected(id);
+              setSelectedId(id);
               setPreview(undefined);
             }}
             jobs={jobs}
@@ -411,11 +453,11 @@ export function App() {
         <section className="center-panel">
           <div className="document-heading">
             <div>
-              <h1 title={asset?.path}>{asset?.name ?? "尚未选择纹理"}</h1>
+              <h1 title={asset?.path}>{asset?.name ?? t("尚未选择纹理")}</h1>
               <p title={asset?.path}>
                 {asset
-                  ? `${asset.codec ?? "图片"} · ${asset.width || "—"} × ${asset.height || "—"} · ${bytes(asset.size)}`
-                  : "导入资源，选择编码，检查输出"}
+                  ? `${asset.codec ?? t("图片")} · ${asset.width || "—"} × ${asset.height || "—"} · ${bytes(asset.size)}`
+                  : t("导入资源，选择编码，检查输出")}
               </p>
             </div>
             <span
@@ -424,18 +466,18 @@ export function App() {
               }
             >
               {scanning
-                ? "扫描中…"
+                ? t("扫描中…")
                 : request.operation === "tinify" && previewState !== "current"
-                  ? "云端压缩 · 按需上传"
+                  ? t("云端压缩 · 按需上传")
                   : previewState === "current"
                     ? request.operation === "tinify"
-                      ? "上次压缩结果"
-                      : "预览已更新"
+                      ? t("上次压缩结果")
+                      : t("预览已更新")
                     : previewState === "loading"
-                      ? "编码预览中"
+                      ? t("编码预览中")
                       : asset
-                        ? "预览已过期"
-                        : "等待导入"}
+                        ? t("预览已过期")
+                        : t("等待导入")}
             </span>
           </div>
           <PreviewCanvas
@@ -448,39 +490,39 @@ export function App() {
               {jobs.some(
                 (j) => j.assetId === selected && j.state === "succeeded",
               )
-                ? "此图片暂不支持本地预览，可通过“显示输出”查看文件。"
+                ? t("此图片暂不支持本地预览，可通过“显示输出”查看文件。")
                 : asset?.localError
-                  ? "本地预览不可用，仍可提交 TinyPNG 云端处理。"
-                  : "开始批处理后显示云端压缩结果"}
+                  ? t("本地预览不可用，仍可提交 TinyPNG 云端处理。")
+                  : t("开始批处理后显示云端压缩结果")}
             </p>
           )}
           {!assets.length && (
             <div className="empty-import">
               <button className="primary" onClick={() => importFiles()}>
-                选择文件
+                {t("选择文件")}
               </button>
-              <span>或将图片、纹理及目录拖入窗口</span>
+              <span>{t("或将图片、纹理及目录拖入窗口")}</span>
             </div>
           )}
           <div className="preview-metadata">
             {preview ? (
               <>
                 <span>
-                  输入 <b>{bytes(preview.inputBytes)}</b>
+                  {t("输入")} <b>{bytes(preview.inputBytes)}</b>
                 </span>
                 <span>
-                  {request.operation === "tinify" ? "压缩文件" : "编码文件"}{" "}
+                  {request.operation === "tinify" ? t("压缩文件") : t("编码文件")}{" "}
                   <b>{bytes(preview.encodedBytes)}</b>
                 </span>
                 <span>
-                  最终文件 <b>{bytes(preview.finalBytes)}</b>
+                  {t("最终文件")} <b>{bytes(preview.finalBytes)}</b>
                 </span>
                 <span>
                   {request.operation === "tinify" ? (
-                    "TinyPNG 压缩结果"
+                    t("TinyPNG 压缩结果")
                   ) : (
                     <>
-                      纹理载荷 <b>{bytes(preview.payloadBytes)}</b> ·{" "}
+                      {t("纹理载荷")} <b>{bytes(preview.payloadBytes)}</b> ·{" "}
                       {preview.bpp} bpp
                     </>
                   )}
@@ -490,7 +532,7 @@ export function App() {
                     preview.finalBytes > preview.inputBytes ? "warning" : ""
                   }
                 >
-                  磁盘体积 {preview.finalBytes > preview.inputBytes ? "+" : ""}
+                  {t("磁盘体积")} {preview.finalBytes > preview.inputBytes ? "+" : ""}
                   {(
                     (preview.finalBytes / preview.inputBytes - 1) *
                     100
@@ -499,14 +541,14 @@ export function App() {
                 </span>
               </>
             ) : (
-              <span>真实结果生成后显示文件大小与纹理载荷</span>
+              <span>{t("真实结果生成后显示文件大小与纹理载荷")}</span>
             )}
           </div>
           {(dimensions || alphaLoss) && (
             <div className="dimension-info">
               <span className="numeric">{dimensions}</span>
               {alphaLoss && (
-                <span className="warning">目标编码不保留 Alpha</span>
+                <span className="warning">{t("目标编码不保留 Alpha")}</span>
               )}
             </div>
           )}
@@ -553,16 +595,16 @@ export function App() {
       </main>
       {error && (
         <div className="message error" role="alert">
-          <span>{error}</span>
-          <button aria-label="关闭错误提示" onClick={() => setError("")}>
+          <span>{t(error)}</span>
+          <button aria-label={t("关闭错误提示")} onClick={() => setError("")}>
             ×
           </button>
         </div>
       )}
       {notice && (
         <div className="message" role="status">
-          <span>{notice}</span>
-          <button onClick={() => setNotice("")}>关闭</button>
+          <span>{t(notice)}</span>
+          <button onClick={() => setNotice("")}>{t("关闭")}</button>
         </div>
       )}
       <footer className="queue-bar">
@@ -570,25 +612,25 @@ export function App() {
           <span className={"queue-dot " + (running ? "active" : "")} />
           <strong>
             {scanning
-              ? "正在扫描"
+              ? t("正在扫描")
               : running
-                ? "正在批处理"
+                ? t("正在批处理")
                 : finished
                   ? failed
-                    ? "批处理结束"
-                    : "批处理完成"
-                  : "准备就绪"}
+                    ? t("批处理结束")
+                    : t("批处理完成")
+                  : t("准备就绪")}
           </strong>
           <span className="numeric">
             {jobs.length
-              ? `${completed} / ${jobs.length} 个文件${failed ? ` · ${failed} 个失败` : ""}`
-              : `${assets.length} 个资源`}
+              ? t("{completed} / {total} files", { completed, total: jobs.length }) + (failed ? t(" · {failed} failed", { failed }) : "")
+              : t("{count} assets", { count: visibleAssets.length })}
           </span>
           {running && (
             <progress
               max={jobs.length}
               value={completed}
-              aria-label="批处理进度"
+              aria-label={t("批处理进度")}
             />
           )}
         </div>
@@ -597,7 +639,7 @@ export function App() {
             disabled={running || !failed}
             onClick={() => api.retry().catch(fail)}
           >
-            重试失败
+            {t("重试失败")}
           </button>
           <button
             disabled={
@@ -608,7 +650,7 @@ export function App() {
             }
             onClick={() => selected && api.reveal(selected).catch(fail)}
           >
-            显示输出
+            {t("显示输出")}
           </button>
           {running || scanning ? (
             <button
@@ -619,15 +661,15 @@ export function App() {
                   : api.cancel().catch(fail)
               }
             >
-              取消{scanning ? "扫描" : "任务"}
+              {t("取消")} {scanning ? t("扫描") : t("任务")}
             </button>
           ) : (
             <button
               className="primary"
-              disabled={!assets.length || planning}
+              disabled={!visibleAssets.length || planning}
               onClick={start}
             >
-              {planning ? "检查输出…" : "开始批处理"}
+              {planning ? t("检查输出…") : t("开始批处理")}
             </button>
           )}
         </div>
@@ -637,23 +679,19 @@ export function App() {
         className="review-dialog"
         onCancel={() => setPlan(undefined)}
       >
-        <h2>检查本次输出</h2>
+        <h2>{t("检查本次输出")}</h2>
         <p>
-          共 {plan?.files.length ?? 0} 个文件。源图片会保留，已存在目标按“
-          {request.output.conflict === "skip"
-            ? "跳过"
-            : request.output.conflict === "overwrite"
-              ? "覆盖"
-              : "自动重命名"}
-          ”处理。
+          {t("共 {count} 个文件。源图片会保留，已存在目标按“{policy}”处理。", {
+            count: plan?.files.length ?? 0,
+            policy: t(request.output.conflict === "skip" ? "跳过" : request.output.conflict === "overwrite" ? "覆盖" : "自动重命名"),
+          })}
         </p>
         {request.operation === "tinify" && (
           <p className="warning">
-            图片将上传至 TinyPNG，并使用 API 额度。源图保留，输出文件名添加
-            .tiny 后缀。
-            {request.tinify?.formats.length ? "格式转换额外消耗压缩计数。" : ""}
+            {t("图片将上传至 TinyPNG，并使用 API 额度。源图保留，输出文件名添加 .tiny 后缀。")}
+            {request.tinify?.formats.length ? t("格式转换额外消耗压缩计数。") : ""}
             {request.tinify?.resize
-              ? "尺寸调整额外消耗压缩计数。最终尺寸由服务端确定。"
+              ? t("尺寸调整额外消耗压缩计数。最终尺寸由服务端确定。")
               : ""}
           </p>
         )}
@@ -670,7 +708,7 @@ export function App() {
                 }
               >
                 {file.error ??
-                  `${request.operation === "tinify" ? "最终尺寸与格式由服务端确定" : `${file.width} × ${file.height}`}${file.alphaLoss ? (request.operation === "tinify" ? " · 不透明输出将填充背景" : " · 将丢失 Alpha") : ""}${file.exists ? " · 目标已存在" : ""}`}
+                  `${request.operation === "tinify" ? t("最终尺寸与格式由服务端确定") : `${file.width} × ${file.height}`}${file.alphaLoss ? (request.operation === "tinify" ? t(" · 不透明输出将填充背景") : t(" · 将丢失 Alpha")) : ""}${file.exists ? t(" · 目标已存在") : ""}`}
               </small>
             </div>
           ))}
@@ -682,14 +720,14 @@ export function App() {
               setPlan(undefined);
             }}
           >
-            返回检查
+            {t("返回检查")}
           </button>
           <button
             className="primary"
             disabled={!plan?.files.some((f) => !f.error)}
             onClick={confirm}
           >
-            确认并开始
+            {t("确认并开始")}
           </button>
         </div>
       </dialog>
